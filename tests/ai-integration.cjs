@@ -252,11 +252,16 @@ test('Claude sends native image blocks and preserves positions for metadata edit
     assert.equal(url, 'https://api.anthropic.com/v1/messages');
     const body = JSON.parse(options.body);
     assert.equal(body.model, 'claude-sonnet-5-5');
-    assert.ok(body.system.includes('business process'));
+    assert.ok(Array.isArray(body.system));
+    assert.ok(body.system[0].text.includes('business process'));
+    assert.equal(body.system[0].cache_control.type, 'ephemeral');
+    assert.equal(body.temperature, undefined);
     assert.equal(body.messages.at(-1).content[1].source.media_type, 'image/png');
     assert.equal(body.response_format, undefined);
     assert.equal(body.output_config.format.type, 'json_schema');
     assert.deepEqual(body.output_config.format.schema.properties.processUpdate.anyOf[1].properties.nodes.items.properties.type.enum, ['start', 'task', 'approval', 'decision', 'end']);
+    assert.ok(body.output_config.format.schema.properties.workflowAnalysis);
+    assert.ok(body.output_config.format.schema.properties.graphOps);
     return new Response(JSON.stringify({ stop_reason: 'end_turn', usage: { input_tokens: 100, output_tokens: 50 }, content: [{ type: 'text', text: JSON.stringify({responseMessage:'Updated', processUpdate:graph}) }] }));
   };
   const result = await new AnthropicAIProcessService().sendMessage('p','Edit',graph,[],[{name:'image.png',dataUrl:'data:image/png;base64,aGVsbG8='}]);
@@ -300,7 +305,7 @@ test('Claude rejects truncated and malformed graphs and reports provider errors 
     await assert.rejects(service.sendMessage('p','Edit',graph));
   }
 });
-test('Claude structured graphs are laid out and invalid relationships remain rejected without retries', async () => {
+test('Claude structured graphs are laid out and invalid relationships trigger one repair attempt then reject', async () => {
   const { AnthropicAIProcessService } = require('../src/lib/ai/anthropic-process-service.ts');
   const service = new AnthropicAIProcessService();
   const generated = structuredClone(graph);
@@ -315,7 +320,7 @@ test('Claude structured graphs are laid out and invalid relationships remain rej
   assert.ok(result.processUpdate.nodes.every(node => Number.isFinite(node.position.x) && Number.isFinite(node.position.y)));
   generated.edges[0].target = 'missing';
   await assert.rejects(service.sendMessage('p', 'Create', graph), /saved diagram has not changed/);
-  assert.equal(calls, 2);
+  assert.equal(calls, 3);
   payload = { responseMessage: 'Which team?', processUpdate: null, suggestedChanges: [], suggestedPrompts: [] };
   assert.equal((await service.sendMessage('p', 'Clarify', graph)).processUpdate, undefined);
 });
@@ -368,6 +373,232 @@ test('database outages return 503 before calling AI without exposing connection 
   assert.ok(!result.error.includes('private database connection'));
   assert.equal(calls, 0);
   resetDb();
+});
+
+test('semantic validation catches orphans, dead ends, unlabeled decisions, self-loops, and start-incoming edges', () => {
+  const { validateFlowchartSemantics } = require('../src/lib/ai/validation.ts');
+  assert.deepEqual(validateFlowchartSemantics(graph), []);
+  const orphanGraph = {
+    nodes: [
+      { id: 's', type: 'start', label: 'Start', position: { x: 0, y: 0 } },
+      { id: 'e', type: 'end', label: 'End', position: { x: 0, y: 100 } },
+      { id: 'o', type: 'task', label: 'Orphan', position: { x: 200, y: 0 } }
+    ],
+    edges: [{ id: 'e1', source: 's', target: 'e' }]
+  };
+  assert.ok(validateFlowchartSemantics(orphanGraph).some(m => /unreachable/i.test(m)));
+  const badDecision = {
+    nodes: [
+      { id: 's', type: 'start', label: 'Start', position: { x: 0, y: 0 } },
+      { id: 'd', type: 'decision', label: 'Check?', position: { x: 0, y: 100 } },
+      { id: 'e', type: 'end', label: 'End', position: { x: 0, y: 200 } }
+    ],
+    edges: [
+      { id: 'e1', source: 's', target: 'd' },
+      { id: 'e2', source: 'd', target: 'e' }
+    ]
+  };
+  const decisionIssues = validateFlowchartSemantics(badDecision);
+  assert.ok(decisionIssues.some(m => /at least 2 outgoing/i.test(m)));
+  assert.ok(decisionIssues.some(m => /branch label/i.test(m)));
+});
+
+test('applyGraphOps merges incremental edits cleanly and prunes incident edges', () => {
+  const { applyGraphOps } = require('../src/lib/ai/validation.ts');
+  const base = {
+    nodes: [
+      { id: 'n1', type: 'start', label: 'Start', position: { x: 10, y: 10 } },
+      { id: 'n2', type: 'task', label: 'Old Step', role: 'Ops', position: { x: 10, y: 100 } },
+      { id: 'n3', type: 'end', label: 'Done', position: { x: 10, y: 200 } }
+    ],
+    edges: [
+      { id: 'e1', source: 'n1', target: 'n2' },
+      { id: 'e2', source: 'n2', target: 'n3' }
+    ]
+  };
+  const updated = applyGraphOps(base, {
+    removeNodeIds: ['n2'],
+    removeEdgeIds: [],
+    updateNodes: [{ id: 'n1', label: 'Intake Trigger' }],
+    addNodes: [{ id: 'n4', type: 'approval', label: 'Manager Sign-off', role: 'Manager' }],
+    updateEdges: [],
+    addEdges: [
+      { id: 'e3', source: 'n1', target: 'n4' },
+      { id: 'e4', source: 'n4', target: 'n3' }
+    ]
+  });
+  assert.deepEqual(updated.nodes.map(n => n.id), ['n1', 'n3', 'n4']);
+  assert.equal(updated.nodes[0].label, 'Intake Trigger');
+  assert.deepEqual(updated.edges.map(e => e.id), ['e3', 'e4']);
+  const upserted = applyGraphOps(updated, {
+    removeNodeIds: [],
+    removeEdgeIds: [],
+    upsertNodes: [
+      { id: 'n4', type: 'approval', label: 'Director Sign-off', role: 'Director', description: '', sla: '2h', condition: '', required: true },
+      { id: 'n5', type: 'task', label: 'Notify', role: 'Ops', description: '', sla: '', condition: '', required: true }
+    ],
+    upsertEdges: [
+      { id: 'e4', source: 'n4', target: 'n5', label: '', condition: '' },
+      { id: 'e5', source: 'n5', target: 'n3', label: '', condition: '' }
+    ]
+  });
+  assert.equal(upserted.nodes.find(n => n.id === 'n4').label, 'Director Sign-off');
+  assert.equal(upserted.nodes.find(n => n.id === 'n4').sla, '2h');
+  assert.deepEqual(upserted.edges.map(e => e.id), ['e3', 'e4', 'e5']);
+  assert.throws(() => parseAIResponse({ responseMessage: 'x', processUpdate: base, graphOps: { updateNodes: [] } }));
+});
+
+test('Claude and Groq repair loop recovers on attempt 2 and aggregates token usage', async () => {
+  const { AnthropicAIProcessService } = require('../src/lib/ai/anthropic-process-service.ts');
+  const claude = new AnthropicAIProcessService();
+  let calls = 0;
+  global.fetch = async (_url, options) => {
+    calls++;
+    const body = JSON.parse(options.body);
+    if (calls === 1) {
+      return new Response(JSON.stringify({
+        stop_reason: 'end_turn',
+        usage: { input_tokens: 100, output_tokens: 40 },
+        content: [{ type: 'text', text: JSON.stringify({
+          responseMessage: 'Draft',
+          processUpdate: {
+            nodes: [{ id: 's', type: 'start', label: 'Start' }, { id: 'd', type: 'decision', label: 'Ok?' }, { id: 'e', type: 'end', label: 'End' }],
+            edges: [{ id: 'e1', source: 's', target: 'd' }, { id: 'e2', source: 'd', target: 'e' }]
+          }
+        }) }]
+      }));
+    }
+    assert.match(body.messages.at(-1).content, /at least 2 outgoing branches/);
+    return new Response(JSON.stringify({
+      stop_reason: 'end_turn',
+      usage: { input_tokens: 150, output_tokens: 50 },
+      content: [{ type: 'text', text: JSON.stringify({
+        responseMessage: 'Repaired',
+        processUpdate: null,
+        graphOps: {
+          removeNodeIds: [], removeEdgeIds: [], updateNodes: [{ id: 'start', label: 'Start Updated' }],
+          addNodes: [], updateEdges: [], addEdges: []
+        }
+      }) }]
+    }));
+  };
+  const res = await claude.sendMessage('p', 'Rename start', graph);
+  assert.equal(calls, 2);
+  assert.equal(res.processUpdate.nodes[0].label, 'Start Updated');
+  assert.deepEqual(res.processUpdate.nodes[0].position, graph.nodes[0].position);
+  assert.equal(res.usage.attempts, 2);
+  assert.equal(res.usage.totalTokens, 340);
+});
+
+test('API passes process metadata, participants, starter-stub detection, and enriched history to AI service', async () => {
+  const { isStarterStubProcess, formatConversationHistory } = require('../src/lib/ai/pipeline.ts');
+  const stub = {
+    nodes: [
+      { id: 'n1', type: 'start', label: 'Expense Claim Initiated', position: { x: 0, y: 0 } },
+      { id: 'n2', type: 'task', label: 'Initial Execution Step', position: { x: 0, y: 100 } },
+      { id: 'n3', type: 'end', label: 'Expense Claim Completed', position: { x: 0, y: 200 } }
+    ],
+    edges: [{ id: 'e1', source: 'n1', target: 'n2' }, { id: 'e2', source: 'n2', target: 'n3' }]
+  };
+  assert.equal(isStarterStubProcess(stub), true);
+  assert.equal(isStarterStubProcess(graph), false);
+
+  resetDb();
+  processRecord = {
+    ...processRecord,
+    name: 'Expense Claim',
+    description: 'Reimburse travel costs',
+    department: 'Finance',
+    ownerName: 'Alex Morgan',
+    participants: [{ name: 'Sam', role: 'Finance Controller' }],
+    versions: [{ id: 'v1', processData: JSON.stringify(stub) }]
+  };
+  db.processMessage.findMany = async () => [
+    { senderType: 'AI', message: 'Created first draft.', suggestedChanges: JSON.stringify(['Added Finance step']) },
+    { senderType: 'USER', message: 'Long SOP: ' + 'A'.repeat(2500) }
+  ];
+  let capturedContext, capturedHistory;
+  factory.setAIProcessService({
+    sendMessage: async (_id, _msg, _proc, history, _imgs, context) => {
+      capturedHistory = history;
+      capturedContext = context;
+      return { responseMessage: 'Done' };
+    }
+  });
+  const res = await POST(request({ processId: 'p', message: 'Build workflow', currentProcess: stub }));
+  assert.equal(res.status, 200);
+  assert.equal(capturedContext.isStarterStub, true);
+  assert.equal(capturedContext.department, 'Finance');
+  assert.deepEqual(capturedContext.participants, [{ name: 'Sam', role: 'Finance Controller' }]);
+  const formatted = formatConversationHistory(capturedHistory);
+  assert.ok(formatted[0].content.length > 1500);
+  assert.match(formatted[1].content, /Applied updates: Added Finance step/);
+  resetDb();
+});
+
+test('getLayoutedElements handles multigraph parallel decision branches and estimates dynamic heights', () => {
+  const { getLayoutedElements, estimateNodeDimensions } = require('../src/lib/process/layout.ts');
+  const tallNode = { id: 'd1', type: 'decision', label: 'A very long decision label that wraps across multiple lines in the card', condition: 'Amount > $10,000', role: 'Finance', position: { x: 0, y: 0 } };
+  const shortNode = { id: 's1', type: 'start', label: 'Start', position: { x: 0, y: 0 } };
+  assert.ok(estimateNodeDimensions(tallNode).height > estimateNodeDimensions(shortNode).height);
+  const laidOut = getLayoutedElements([
+    shortNode,
+    tallNode,
+    { id: 'e1', type: 'end', label: 'End', position: { x: 0, y: 0 } }
+  ], [
+    { id: 'ed1', source: 's1', target: 'd1' },
+    { id: 'ed2', source: 'd1', target: 'e1', label: 'Approved' },
+    { id: 'ed3', source: 'd1', target: 'e1', label: 'Rejected' }
+  ]);
+  assert.equal(laidOut.nodes.length, 3);
+  assert.ok(laidOut.nodes.every(n => Number.isFinite(n.position.x) && Number.isFinite(n.position.y)));
+});
+
+test('side-by-side flowcharts lay out as non-overlapping components and anchor existing Flowchart A', () => {
+  const { getLayoutedElements, getConnectedComponents, estimateNodeDimensions } = require('../src/lib/process/layout.ts');
+  const { finalizeProcessLayout } = require('../src/lib/ai/pipeline.ts');
+  const { validateFlowchartSemantics, applyGraphOps } = require('../src/lib/ai/validation.ts');
+
+  const flowA = {
+    nodes: [
+      { id: 'a_start', type: 'start', label: 'Order Received', position: { x: 80, y: 60 } },
+      { id: 'a_task', type: 'task', label: 'Incomplete Manual Node', position: { x: 80, y: 190 } }
+    ],
+    edges: [{ id: 'ea1', source: 'a_start', target: 'a_task' }]
+  };
+
+  // Adding disconnected Flowchart B via graphOps keeps Flowchart A untouched and scopes validation to B.
+  const merged = applyGraphOps(flowA, {
+    removeNodeIds: [],
+    removeEdgeIds: [],
+    upsertNodes: [
+      { id: 'b_start', type: 'start', label: 'Leave Trigger', role: 'Employee', description: '', sla: '', condition: '', required: true },
+      { id: 'b_end', type: 'end', label: 'Leave Done', role: 'HR', description: '', sla: '', condition: '', required: true }
+    ],
+    upsertEdges: [
+      { id: 'eb1', source: 'b_start', target: 'b_end', label: '', condition: '' }
+    ]
+  });
+  assert.equal(getConnectedComponents(merged.nodes, merged.edges).length, 2);
+  // Untouched incomplete Flow A must not fail validation scoped to B.
+  assert.deepEqual(validateFlowchartSemantics(merged, new Set(['b_start', 'b_end'])), []);
+  // Full validation catches Flow A's dead end.
+  assert.ok(validateFlowchartSemantics(merged).length > 0);
+
+  const finalized = finalizeProcessLayout(merged, flowA);
+  // Flowchart A keeps exact original positions.
+  assert.deepEqual(finalized.nodes.find(n => n.id === 'a_start').position, { x: 80, y: 60 });
+  assert.deepEqual(finalized.nodes.find(n => n.id === 'a_task').position, { x: 80, y: 190 });
+  // Flowchart B is placed cleanly to the right of Flowchart A without overlap.
+  const aMaxX = 80 + estimateNodeDimensions(flowA.nodes[1]).width;
+  const bStart = finalized.nodes.find(n => n.id === 'b_start');
+  assert.ok(bStart.position.x >= aMaxX + 100);
+
+  // Explicit auto-layout packs both disconnected flowcharts side-by-side in TB mode.
+  const autoLaid = getLayoutedElements(merged.nodes, merged.edges, 'TB');
+  const autoA = autoLaid.nodes.find(n => n.id === 'a_start');
+  const autoB = autoLaid.nodes.find(n => n.id === 'b_start');
+  assert.ok(autoB.position.x > autoA.position.x + 200);
 });
 (async () => {
   let failed = 0;

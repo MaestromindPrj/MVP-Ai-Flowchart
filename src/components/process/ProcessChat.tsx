@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import React, { useState, useRef, useEffect } from "react";
 import {
@@ -13,6 +13,7 @@ import {
 import { ChatInputTools } from "./ChatInputTools";
 import { AIUsage } from "./AIUsage";
 import { AIImageInput, ProcessData, AITokenUsage } from "@/lib/ai/types";
+import { isStarterStubProcess } from "@/lib/ai/pipeline";
 import { ImageAttachment } from "./ImageAttachment";
 
 export interface ChatMessage {
@@ -21,6 +22,7 @@ export interface ChatMessage {
   senderType: "AI" | "USER" | string;
   message: string;
   suggestedChanges?: string[];
+  suggestedPrompts?: string[];
   createdAt?: string;
 }
 
@@ -114,6 +116,7 @@ export function ProcessChat({
         message: data.responseMessage,
         usage: data.usage,
         suggestedChanges: data.suggestedChanges || [],
+        suggestedPrompts: data.suggestedPrompts || [],
         createdAt: new Date().toISOString(),
       };
 
@@ -212,8 +215,14 @@ export function ProcessChat({
             </p>
           </div>
         ) : (
-          messages.map((msg) => {
+          messages.map((msg, msgIdx) => {
             const isAI = msg.senderType === "AI";
+            const showInlineChoices =
+              isAI &&
+              !isReadOnly &&
+              msgIdx === messages.length - 1 &&
+              (!msg.suggestedChanges || msg.suggestedChanges.length === 0) &&
+              !!msg.suggestedPrompts?.length;
             return (
               <div
                 key={msg.id}
@@ -261,6 +270,27 @@ export function ProcessChat({
                         ))}
                       </div>
                     )}
+
+                  {showInlineChoices && (
+                    <div className="mt-2.5 pt-2 border-t border-slate-200/70 space-y-1.5">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-blue-600">
+                        Choose Action
+                      </div>
+                      <div className="flex flex-col gap-1.5">
+                        {msg.suggestedPrompts!.map((choice, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => handleSendMessage(choice)}
+                            disabled={isLoading || inputBusy || imageBusy}
+                            className="w-full text-left text-[11px] font-medium px-2.5 py-1.5 rounded-md bg-white hover:bg-blue-50 border border-blue-200 hover:border-blue-400 text-blue-800 transition-colors disabled:opacity-40"
+                          >
+                            {choice}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
                 {!isAI && (
                   <div className="w-6 h-6 rounded-md bg-slate-900 text-white flex items-center justify-center shrink-0 mt-0.5">
@@ -284,7 +314,7 @@ export function ProcessChat({
           </div>
         )}
 
-      {!isReadOnly && suggestedPrompts.length > 0 && (
+      {!isReadOnly && suggestedPrompts.length > 0 && !(messages.at(-1)?.senderType === "AI" && (!messages.at(-1)?.suggestedChanges || messages.at(-1)?.suggestedChanges?.length === 0) && messages.at(-1)?.suggestedPrompts?.length) && (
         <div className="px-4 py-2 border-t border-slate-100 bg-slate-50/40">
           <div className="flex items-center gap-1 text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
             <Lightbulb className="w-3 h-3 text-amber-500" />
@@ -308,7 +338,21 @@ export function ProcessChat({
       </div>
 
       <div className="shrink-0 max-h-[60%] overflow-y-auto overscroll-contain p-3.5 border-t border-slate-200 bg-white">
-        {!isReadOnly && <ChatInputTools processId={processId} disabled={isLoading || isReadOnly || imageBusy} onBusy={setInputBusy} onImport={(text, documentImages) => handleSendMessage(text, true, documentImages)} onAppend={text => setInputText(previous => previous.trim() ? previous + "\n\n" + text : text)} />}
+        {!isReadOnly && (
+          <ChatInputTools
+            processId={processId}
+            disabled={isLoading || isReadOnly || imageBusy}
+            hasCustomProcess={currentProcess.nodes.length > 0 && !isStarterStubProcess(currentProcess)}
+            onBusy={setInputBusy}
+            onImport={(text, documentImages) => handleSendMessage(text, true, documentImages)}
+            onAppend={(text, documentImages) => {
+              setInputText(previous => previous.trim() ? previous + "\n\n" + text : text);
+              if (documentImages?.length) {
+                setImages(previous => [...previous, ...documentImages].slice(0, 2));
+              }
+            }}
+          />
+        )}
         {!isReadOnly && <ImageAttachment images={images} onChange={setImages} onBusy={setImageBusy} disabled={isLoading || inputBusy} />}
         {draftError && <p role="alert" className="text-xs text-red-600 mb-2">{draftError}</p>}
         <form

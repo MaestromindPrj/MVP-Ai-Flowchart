@@ -7,6 +7,52 @@ import { AIServiceError } from "@/lib/ai/validation";
 export const runtime = "nodejs";
 export const maxDuration = 300;
 const MAX_BYTES = 4 * 1024 * 1024;
+
+function formatCsvAsMarkdownTable(rawCsv: string): string {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let cell = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < rawCsv.length; i++) {
+    const ch = rawCsv[i];
+    if (inQuotes) {
+      if (ch === "\"" && rawCsv[i + 1] === "\"") {
+        cell += "\"";
+        i++;
+      } else if (ch === "\"") {
+        inQuotes = false;
+      } else {
+        cell += ch;
+      }
+    } else if (ch === "\"") {
+      inQuotes = true;
+    } else if (ch === ",") {
+      row.push(cell.trim());
+      cell = "";
+    } else if (ch === "\n" || ch === "\r") {
+      if (ch === "\r" && rawCsv[i + 1] === "\n") i++;
+      row.push(cell.trim());
+      if (row.some((c) => c.length > 0)) rows.push(row);
+      row = [];
+      cell = "";
+    } else {
+      cell += ch;
+    }
+  }
+  row.push(cell.trim());
+  if (row.some((c) => c.length > 0)) rows.push(row);
+  if (rows.length < 2) return rawCsv;
+
+  const colCount = Math.max(...rows.map((r) => r.length));
+  if (colCount < 2) return rawCsv;
+  const pad = (r: string[]) => Array.from({ length: colCount }, (_, i) => (r[i] || "").replace(/\|/g, "\\|"));
+  return [
+    `| ${pad(rows[0]).join(" | ")} |`,
+    `| ${Array.from({ length: colCount }, () => "---").join(" | ")} |`,
+    ...rows.slice(1).map((r) => `| ${pad(r).join(" | ")} |`),
+  ].join("\n");
+}
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   let stage = "authorization";
   try {
@@ -36,13 +82,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       stage = "pdf-runtime";
       const { readPDFDocument } = await import("@/lib/ai/pdf-document");
       stage = "pdf-reading";
-      ({ text, pages } = await readPDFDocument(buffer, request.signal));
+      ({ text, pages, images } = await readPDFDocument(buffer, request.signal));
     } else if (extension === "docx") {
       stage = "docx-reading";
       ({ text, images } = await readDOCXDocument(buffer));
     } else {
       text = new TextDecoder("utf-8", { fatal: true }).decode(buffer);
       if (text.includes("\0")) throw new Error("Binary input");
+      if (extension === "csv") text = formatCsvAsMarkdownTable(text);
     }
     text = text.trim();
     if (!text && !images.length) return NextResponse.json({ error: "No readable content found. Upload a clearer document." }, { status: 422 });

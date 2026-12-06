@@ -1,0 +1,157 @@
+{
+  "case": "incremental-edit",
+  "mode": "live",
+  "timestamp": "2026-12-04T08:17:36.541Z",
+  "model": "claude-sonnet-5-5",
+  "maximumOutputTokens": 4153,
+  "estimatedInputTokens": 3621,
+  "inputEstimatePlusOutputCap": 7774,
+  "httpStatus": 200,
+  "stopReason": "end_turn",
+  "inputTokens": 283,
+  "outputTokens": 1027,
+  "cacheCreationTokens": 5281,
+  "cacheReadTokens": 0,
+  "totalTokens": 6591,
+  "checks": {
+    "diagramReturned": true,
+    "minimumNodes": true,
+    "requiredTypes": true,
+    "semanticValid": true,
+    "expectedRoles": true,
+    "preservedNodeIds": true
+  },
+  "semanticIssues": [],
+  "passed": true,
+  "nodes": 6,
+  "edges": 6,
+  "durationMs": 11272,
+  "result": {
+    "responseMessage": "Added an 'Order > $10,000?' decision after Validate Order. Orders over $10,000 go through Finance Director Approval before fulfillment. All other orders go straight to Fulfill Order. You didn't say what happens if the Finance Director rejects an order, so I left that path out. Should a rejection end the order or send it back to validation?",
+    "processUpdate": {
+      "nodes": [
+        {
+          "id": "n_start",
+          "type": "start",
+          "label": "Order Received",
+          "role": "Sales",
+          "position": {
+            "x": 96,
+            "y": 40
+          }
+        },
+        {
+          "id": "n_review",
+          "type": "task",
+          "label": "Validate Order",
+          "role": "Sales Ops",
+          "position": {
+            "x": 76,
+            "y": 232
+          }
+        },
+        {
+          "id": "n_fulfill",
+          "type": "task",
+          "label": "Fulfill Order",
+          "role": "Warehouse",
+          "position": {
+            "x": 76,
+            "y": 982
+          }
+        },
+        {
+          "id": "n_end",
+          "type": "end",
+          "label": "Order Shipped",
+          "position": {
+            "x": 96,
+            "y": 1198
+          }
+        },
+        {
+          "id": "d_high_val",
+          "type": "decision",
+          "label": "Order > $10,000?",
+          "role": "Sales Ops",
+          "condition": "Order Total > $10,000",
+          "required": true,
+          "position": {
+            "x": 86,
+            "y": 448
+          }
+        },
+        {
+          "id": "a_fin_dir",
+          "type": "approval",
+          "label": "Finance Director Approval",
+          "role": "Finance Director",
+          "description": "Finance Director approval for orders over $10,000 before fulfillment",
+          "required": true,
+          "position": {
+            "x": 193,
+            "y": 716
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e_1",
+          "source": "n_start",
+          "target": "n_review"
+        },
+        {
+          "id": "e_3",
+          "source": "n_fulfill",
+          "target": "n_end"
+        },
+        {
+          "id": "e_review_val",
+          "source": "n_review",
+          "target": "d_high_val"
+        },
+        {
+          "id": "e_val_yes",
+          "source": "d_high_val",
+          "target": "a_fin_dir",
+          "label": "Yes (> $10k)",
+          "condition": "Order Total > $10,000"
+        },
+        {
+          "id": "e_val_no",
+          "source": "d_high_val",
+          "target": "n_fulfill",
+          "label": "No (<= $10k)",
+          "condition": "Order Total <= $10,000"
+        },
+        {
+          "id": "e_fin_fulfill",
+          "source": "a_fin_dir",
+          "target": "n_fulfill",
+          "label": "Approved"
+        }
+      ]
+    },
+    "suggestedChanges": [
+      "Inserted Order > $10,000? decision after validation",
+      "Added Finance Director Approval for high-value orders",
+      "Reconverged both paths at Fulfill Order",
+      "Removed direct Validate Order to Fulfill Order link"
+    ],
+    "suggestedPrompts": [
+      "Add a rejection path for Finance Director Approval",
+      "Set an SLA on Finance Director Approval",
+      "End the order if Finance rejects it",
+      "Route Finance rejections back to Validate Order"
+    ],
+    "usage": {
+      "model": "claude-sonnet-5-5",
+      "requestId": "req_011ChgMbeGb6KgDSXGYy9wTc",
+      "inputTokens": 5564,
+      "outputTokens": 1027,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 5281,
+      "totalTokens": 6591
+    }
+  }
+}

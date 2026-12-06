@@ -27,7 +27,9 @@ export async function callAnthropicWithUsage(system: string, messages: { role: s
         headers: { "Content-Type": "application/json", "x-api-key": key, "anthropic-version": "2023-06-01",
           ...(process.env.ANTHROPIC_WORKSPACE_ID?.trim() ? { "anthropic-workspace-id": process.env.ANTHROPIC_WORKSPACE_ID.trim() } : {}) },
         signal: AbortSignal.any([deadline, AbortSignal.timeout(outputSchema ? 150_000 : 45_000)]),
-        body: JSON.stringify({ model: anthropicModel(), max_tokens: maxTokens, system, messages,
+        body: JSON.stringify({ model: anthropicModel(), max_tokens: maxTokens,
+          system: outputSchema ? [{ type: "text", text: system, cache_control: { type: "ephemeral" } }] : system,
+          messages,
           ...(outputSchema ? { output_config: { format: { type: "json_schema", schema: outputSchema } } } : {}),
         }),
       });
@@ -36,7 +38,17 @@ export async function callAnthropicWithUsage(system: string, messages: { role: s
         throw new AIServiceError("Claude rate limit reached. Please wait and try again.", 429, Number.isFinite(retry) && retry > 0 ? Math.ceil(retry) : undefined);
       }
       if ([401, 403].includes(response.status)) throw new AIServiceError("Claude access unavailable. Check the API key and model permissions.", 503);
-      if (response.status === 400) throw new AIServiceError("Claude could not accept this request. Check API credits and model configuration, or try a smaller request.", 502);
+      if (response.status === 400) {
+        let errorType: string | undefined;
+        try {
+          const errPayload = await response.json();
+          errorType = typeof errPayload?.error?.type === "string" ? errPayload.error.type : undefined;
+        } catch {
+          // Ignore non-JSON error bodies.
+        }
+        console.warn("Claude rejected request (400)", { model: anthropicModel(), errorType });
+        throw new AIServiceError("Claude could not accept this request. Check API credits and model configuration, or try a smaller request.", 502);
+      }
       if (response.status === 404) throw new AIServiceError("Claude model or workspace unavailable. Check ANTHROPIC_MODEL and workspace access.", 503);
       if (!response.ok) throw new AIServiceError("Claude is temporarily unavailable. Please try again later.", 502);
       const result = await response.json();

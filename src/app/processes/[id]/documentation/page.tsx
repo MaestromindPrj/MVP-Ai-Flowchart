@@ -19,6 +19,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { formatDate } from "@/lib/utils";
 import { ProcessNode, ProcessEdge } from "@/lib/ai/types";
 import { useToast } from "@/components/ui/Toast";
+import { SopFlowDiagram } from "@/components/process/SopFlowDiagram";
 
 function SvgBadge({
   text,
@@ -512,72 +513,9 @@ export default function DocumentationPage() {
 
             <div
               ref={diagramRef}
-              className="bg-slate-50/60 p-6 rounded-xl border border-slate-200 flex flex-col items-center justify-center min-h-[220px] overflow-x-auto"
+              className="bg-slate-50/60 p-6 rounded-xl border border-slate-200 min-h-[240px] overflow-x-auto"
             >
-              <div className="flex flex-col items-center space-y-3 max-w-full">
-                {nodes.map((node, index) => {
-                  return (
-                    <div key={node.id} className="flex flex-col items-center">
-                      <div
-                        className={`px-4 py-3 rounded-xl border shadow-subtle w-full min-w-0 max-w-md bg-white ${
-                          node.type === "start"
-                            ? "border-emerald-400 bg-emerald-50/30"
-                            : node.type === "approval"
-                            ? "border-amber-400 bg-amber-50/30"
-                            : node.type === "decision"
-                            ? "border-purple-400 bg-purple-50/30"
-                            : node.type === "end"
-                            ? "border-slate-800 bg-slate-50"
-                            : "border-slate-200"
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2 mb-2">
-                          <SvgBadge
-                            text={node.type.toUpperCase()}
-                            variant={node.type as any}
-                            height={18}
-                            fontSize={9}
-                          />
-                          {node.sla && (
-                            <SvgBadge
-                              text={`SLA: ${node.sla}`}
-                              variant="sla"
-                              height={18}
-                              fontSize={9}
-                              isMono
-                            />
-                          )}
-                        </div>
-                        <div className="text-xs font-bold text-slate-900 leading-snug break-words">
-                          {node.label}
-                        </div>
-                        {node.role && (
-                          <div className="text-[11px] text-slate-500 mt-1 leading-snug">
-                            Role: {node.role}
-                          </div>
-                        )}
-                        {node.condition && (
-                          <div className="mt-2">
-                            <SvgBadge
-                              text={`Rule: ${node.condition}`}
-                              variant="rule"
-                              height={18}
-                              fontSize={9}
-                              isMono
-                            />
-                          </div>
-                        )}
-                      </div>
-
-                      {index < nodes.length - 1 && (
-                        <div className="w-0.5 h-5 bg-slate-300 my-0.5 relative">
-                          <div className="w-1.5 h-1.5 bg-slate-400 rounded-full absolute -left-0.5 bottom-0"></div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+              <SopFlowDiagram nodes={nodes} edges={edges} />
             </div>
           </div>
 

@@ -68,6 +68,51 @@ export interface AIProcessResponse {
 export interface AIConversationMessage {
   role: "user" | "assistant";
   content: string;
+  suggestedChanges?: string[];
+}
+
+export interface AIProcessParticipant {
+  name: string;
+  role: string;
+}
+
+export interface AIProcessContext {
+  name: string;
+  description?: string | null;
+  department: string;
+  ownerName: string;
+  participants: AIProcessParticipant[];
+  isStarterStub?: boolean;
+}
+
+export interface GraphNodePatch {
+  id: string;
+  type?: ProcessNodeType;
+  label?: string;
+  role?: string | null;
+  description?: string | null;
+  sla?: string | null;
+  required?: boolean | null;
+  condition?: string | null;
+}
+
+export interface GraphEdgePatch {
+  id: string;
+  source?: string;
+  target?: string;
+  label?: string | null;
+  condition?: string | null;
+}
+
+export interface GraphOps {
+  updateNodes?: GraphNodePatch[];
+  addNodes?: Omit<ProcessNode, "position">[];
+  upsertNodes?: Omit<ProcessNode, "position">[];
+  removeNodeIds?: string[];
+  updateEdges?: GraphEdgePatch[];
+  addEdges?: ProcessEdge[];
+  upsertEdges?: ProcessEdge[];
+  removeEdgeIds?: string[];
 }
 
 export interface AIProcessService {
@@ -76,6 +121,7 @@ export interface AIProcessService {
     message: string,
     currentProcess: ProcessData,
     history?: AIConversationMessage[],
-    images?: AIImageInput[]
+    images?: AIImageInput[],
+    context?: AIProcessContext
   ): Promise<AIProcessResponse>;
 }

@@ -19,7 +19,7 @@ import {
   ZoomIn,
   ZoomOut,
   Maximize2,
-  Map,
+  Map as MapIcon,
   RotateCcw,
   RotateCw,
   LayoutGrid,
@@ -89,15 +89,75 @@ export function ProcessCanvas({
       id: n.id,
       type: n.type,
       position: n.position || { x: 250, y: 100 },
-      data: { ...n },
+      data: { ...n, layoutDirection: layoutDir },
     }));
-  }, [initialNodes]);
+  }, [initialNodes, layoutDir]);
 
   const formattedEdges: Edge[] = useMemo(() => {
+    const nodeMap = new Map(initialNodes.map((node) => [node.id, node]));
+    const outgoingBySource = new Map<string, ProcessEdge[]>();
+    for (const edge of initialEdges) {
+      const list = outgoingBySource.get(edge.source) || [];
+      list.push(edge);
+      outgoingBySource.set(edge.source, list);
+    }
+
+    const assignedHandles = new Map<string, string | undefined>();
+    outgoingBySource.forEach((group, sourceId) => {
+      const sourceNode = nodeMap.get(sourceId);
+      if (!sourceNode || group.length < 2) return;
+      if (sourceNode.type !== "decision" && sourceNode.type !== "approval") return;
+
+      const available = sourceNode.type === "decision" ? ["bottom", "right", "left"] : ["bottom", "right"];
+      const used = new Set<string>();
+      const pick = (preferred: string) => {
+        if (!used.has(preferred) && available.includes(preferred)) {
+          used.add(preferred);
+          return preferred;
+        }
+        const fallback = available.find((h) => !used.has(h)) || available[0];
+        used.add(fallback);
+        return fallback;
+      };
+
+      // Assign primary forward branch first, then side/loop branches.
+      const sorted = [...group].sort((a, b) => {
+        const labelA = (a.label || a.condition || "").trim();
+        const labelB = (b.label || b.condition || "").trim();
+        const negRe = /^(no|reject|fail|incomplete|invalid|discrepanc|defective|insufficient|refund|cancel)/i;
+        const score = (edge: ProcessEdge, lbl: string) => {
+          const target = nodeMap.get(edge.target);
+          const isBackward = target
+            ? layoutDir === "LR"
+              ? target.position.x <= sourceNode.position.x
+              : target.position.y <= sourceNode.position.y
+            : false;
+          return (isBackward ? 2 : 0) + (negRe.test(lbl) ? 1 : 0);
+        };
+        return score(a, labelA) - score(b, labelB);
+      });
+
+      sorted.forEach((edge, idx) => {
+        if (idx === 0) {
+          assignedHandles.set(edge.id, pick("bottom"));
+          return;
+        }
+        const target = nodeMap.get(edge.target);
+        const goesLeft =
+          sourceNode.type === "decision" &&
+          target &&
+          (layoutDir === "LR"
+            ? target.position.y < sourceNode.position.y - 20
+            : target.position.x < sourceNode.position.x - 20);
+        assignedHandles.set(edge.id, pick(goesLeft ? "left" : "right"));
+      });
+    });
+
     return initialEdges.map((e) => ({
       id: e.id,
       source: e.source,
       target: e.target,
+      sourceHandle: assignedHandles.get(e.id),
       label: e.label || e.condition || "",
       type: "smoothstep",
       animated: true,
@@ -108,7 +168,7 @@ export function ProcessCanvas({
         color: "#64748b",
       },
     }));
-  }, [initialEdges]);
+  }, [initialNodes, initialEdges, layoutDir]);
 
   const [nodes, setNodes, onNodesChange] = useNodesState(formattedNodes);
   const [edges, setEdges, onEdgesChange] = useEdgesState(formattedEdges);
@@ -454,7 +514,7 @@ export function ProcessCanvas({
                 : "bg-white border-slate-200 text-slate-600 hover:bg-slate-50"
             }`}
           >
-            <Map className="w-4 h-4" />
+            <MapIcon className="w-4 h-4" />
           </button>
         </Panel>
 

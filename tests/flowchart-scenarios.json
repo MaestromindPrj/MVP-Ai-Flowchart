@@ -3,18 +3,147 @@
     "id": "simple",
     "prompt": "Create an employee leave request flowchart. Start -> Submit leave request -> Manager decision. If approved, notify the employee and end. If rejected, notify the employee of rejection and end. Label the decision branches Approved and Rejected. Keep descriptions brief.",
     "minimumNodes": 5,
-    "requiredTypes": ["start", "decision", "end"]
+    "requiredTypes": ["start", "decision", "end"],
+    "requiredBranchLabels": ["approved", "rejected"],
+    "expectedRoles": ["manager"]
   },
   {
     "id": "medium",
     "prompt": "Create an online order fulfilment flowchart. Start when an order arrives. Validate payment. If payment fails, notify the customer and end. If paid, check inventory. If unavailable, offer a refund or backorder. A refund ends the process; a backorder waits for stock then returns to the inventory check. If available, pick, pack, dispatch, send tracking details, and end. Label every decision branch. Include Sales, Finance and Warehouse owners where relevant.",
     "minimumNodes": 9,
-    "requiredTypes": ["start", "decision", "task", "end"]
+    "requiredTypes": ["start", "decision", "task", "end"],
+    "requiredKeywords": ["payment", "inventory", "refund", "backorder", "pick", "pack", "dispatch"],
+    "requiredBranchLabels": ["refund", "backorder"],
+    "expectedRoles": ["sales", "finance", "warehouse"],
+    "requiredLoopPairs": [["backorder", "inventory"]]
   },
   {
     "id": "complex",
     "prompt": "Create a procurement workflow with 15 to 25 steps. An employee submits a purchase request. Check completeness; incomplete requests return to the employee for correction. The manager approves or rejects; rejection notifies the employee and ends. Check budget; insufficient budget requires finance approval or rejection. Purchases above $10000 require director approval; lower amounts skip it. Procurement selects a vendor and issues a purchase order. Receive goods, inspect them, and return defective goods to the vendor for replacement and reinspection. Match the invoice against the purchase order and received goods; discrepancies go to Finance for resolution and rechecking. Pay the vendor, archive documents and end. Label all decision branches and include owners. Keep labels and descriptions short.",
     "minimumNodes": 15,
-    "requiredTypes": ["start", "decision", "approval", "end"]
+    "requiredTypes": ["start", "decision", "approval", "end"],
+    "requiredKeywords": ["purchase request", "budget", "vendor", "purchase order", "invoice", "pay"],
+    "expectedRoles": ["employee", "manager", "finance", "director", "procurement"],
+    "requiredLoopPairs": [["incomplete", "purchase request"], ["defective", "inspect"], ["invoice", "finance"]]
+  },
+  {
+    "id": "incremental-edit",
+    "prompt": "If the order total exceeds $10,000, route through Finance Director approval before fulfillment; otherwise continue straight to fulfillment.",
+    "currentProcess": {
+      "nodes": [
+        { "id": "n_start", "type": "start", "label": "Order Received", "role": "Sales", "position": { "x": 100, "y": 50 } },
+        { "id": "n_review", "type": "task", "label": "Validate Order", "role": "Sales Ops", "position": { "x": 100, "y": 180 } },
+        { "id": "n_fulfill", "type": "task", "label": "Fulfill Order", "role": "Warehouse", "position": { "x": 100, "y": 310 } },
+        { "id": "n_end", "type": "end", "label": "Order Shipped", "position": { "x": 100, "y": 440 } }
+      ],
+      "edges": [
+        { "id": "e_1", "source": "n_start", "target": "n_review" },
+        { "id": "e_2", "source": "n_review", "target": "n_fulfill" },
+        { "id": "e_3", "source": "n_fulfill", "target": "n_end" }
+      ]
+    },
+    "minimumNodes": 6,
+    "requiredTypes": ["start", "decision", "approval", "end"],
+    "preservedNodeIds": ["n_start", "n_review", "n_fulfill", "n_end"],
+    "expectedRoles": ["finance"]
+  },
+  {
+    "id": "starter-stub-replace",
+    "prompt": "Map an IT ticket triage workflow: user submits ticket, support triages severity, high severity escalates to engineering, normal severity resolves in support, and notify user before closing.",
+    "processContext": {
+      "name": "IT Ticket Triage",
+      "department": "Engineering",
+      "ownerName": "Support Lead",
+      "participants": [
+        { "name": "Support Tier 1", "role": "Support Engineer" },
+        { "name": "On-Call Eng", "role": "Engineering Lead" }
+      ],
+      "isStarterStub": true
+    },
+    "currentProcess": {
+      "nodes": [
+        { "id": "node-1-1", "type": "start", "label": "IT Ticket Triage Initiated", "position": { "x": 250, "y": 50 } },
+        { "id": "node-1-2", "type": "task", "label": "Initial Execution Step", "position": { "x": 250, "y": 180 } },
+        { "id": "node-1-3", "type": "end", "label": "IT Ticket Triage Completed", "position": { "x": 250, "y": 320 } }
+      ],
+      "edges": [
+        { "id": "e-1", "source": "node-1-1", "target": "node-1-2" },
+        { "id": "e-2", "source": "node-1-2", "target": "node-1-3" }
+      ]
+    },
+    "minimumNodes": 5,
+    "requiredTypes": ["start", "decision", "task", "end"],
+    "forbiddenNodeLabels": ["Initial Execution Step"]
+  },
+  {
+    "id": "ambiguous-clarify",
+    "prompt": "What does the Validate Order step currently check?",
+    "currentProcess": {
+      "nodes": [
+        { "id": "n_start", "type": "start", "label": "Order Received", "position": { "x": 100, "y": 50 } },
+        { "id": "n_review", "type": "task", "label": "Validate Order", "description": "Verify customer billing address and item SKUs.", "position": { "x": 100, "y": 180 } },
+        { "id": "n_end", "type": "end", "label": "Done", "position": { "x": 100, "y": 310 } }
+      ],
+      "edges": [
+        { "id": "e_1", "source": "n_start", "target": "n_review" },
+        { "id": "e_2", "source": "n_review", "target": "n_end" }
+      ]
+    },
+    "expectNoDiagramUpdate": true
+  },
+  {
+    "id": "side-by-side-disambiguate",
+    "prompt": "Create an employee leave request flowchart. Start -> Submit leave request -> Manager decision. If approved, notify the employee and end. If rejected, notify the employee of rejection and end.",
+    "processContext": {
+      "name": "Order Management",
+      "department": "Sales",
+      "ownerName": "Sales Lead",
+      "participants": [],
+      "isStarterStub": false
+    },
+    "currentProcess": {
+      "nodes": [
+        { "id": "n_start", "type": "start", "label": "Order Received", "role": "Sales", "position": { "x": 100, "y": 50 } },
+        { "id": "n_review", "type": "task", "label": "Validate Payment", "role": "Finance", "position": { "x": 100, "y": 180 } },
+        { "id": "n_end", "type": "end", "label": "Order Shipped", "role": "Warehouse", "position": { "x": 100, "y": 310 } }
+      ],
+      "edges": [
+        { "id": "e_1", "source": "n_start", "target": "n_review" },
+        { "id": "e_2", "source": "n_review", "target": "n_end" }
+      ]
+    },
+    "expectNoDiagramUpdate": true,
+    "minimumSuggestedPrompts": 2
+  },
+  {
+    "id": "side-by-side-create",
+    "prompt": "Create the new flowchart side-by-side alongside the existing one",
+    "processContext": {
+      "name": "Order Management",
+      "department": "Sales",
+      "ownerName": "Sales Lead",
+      "participants": [],
+      "isStarterStub": false
+    },
+    "history": [
+      { "role": "user", "content": "Create an employee leave request flowchart. Start -> Submit leave request -> Manager decision. If approved, notify the employee and end. If rejected, notify the employee of rejection and end. Label branches Approved and Rejected." },
+      { "role": "assistant", "content": "You already have an Order Management workflow on this canvas. Would you like me to create the employee leave request flowchart side-by-side, continue extending the existing workflow, or replace it?" }
+    ],
+    "currentProcess": {
+      "nodes": [
+        { "id": "n_start", "type": "start", "label": "Order Received", "role": "Sales", "position": { "x": 100, "y": 50 } },
+        { "id": "n_review", "type": "task", "label": "Validate Payment", "role": "Finance", "position": { "x": 100, "y": 180 } },
+        { "id": "n_end", "type": "end", "label": "Order Shipped", "role": "Warehouse", "position": { "x": 100, "y": 310 } }
+      ],
+      "edges": [
+        { "id": "e_1", "source": "n_start", "target": "n_review" },
+        { "id": "e_2", "source": "n_review", "target": "n_end" }
+      ]
+    },
+    "minimumNodes": 8,
+    "requiredTypes": ["start", "decision", "end"],
+    "preservedNodeIds": ["n_start", "n_review", "n_end"],
+    "expectComponentCount": 2,
+    "requiredBranchLabels": ["approved", "rejected"]
   }
 ]

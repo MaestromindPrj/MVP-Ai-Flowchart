@@ -6,7 +6,8 @@ import { CheckCircle2 } from "lucide-react";
 import { ProcessNode } from "@/lib/ai/types";
 
 export const EndNode = memo(({ data, selected }: any) => {
-  const nodeData = data as ProcessNode;
+  const nodeData = data as ProcessNode & { layoutDirection?: "TB" | "LR" };
+  const isHorizontal = nodeData.layoutDirection === "LR";
 
   return (
     <div
@@ -18,7 +19,7 @@ export const EndNode = memo(({ data, selected }: any) => {
     >
       <Handle
         type="target"
-        position={Position.Top}
+        position={isHorizontal ? Position.Left : Position.Top}
         className="!bg-slate-700"
       />
 

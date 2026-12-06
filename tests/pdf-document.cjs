@@ -42,12 +42,27 @@ test('renders text, vector diagrams and scan-only pages and sends all to vision'
       assert.match(content[2].text, /Vector diagram/);
       assert.match(content[4].text, /PDF page 3/);
       assert.ok(!content[4].text.includes('Review')); // No text layer in scan.
-    } else assert.match(content[0].text, /PDF page 4/);
+    } else {
+      assert.match(content[0].text, /PDF page 4/);
+      assert.match(content[2].text, /Prior pages context/);
+      assert.match(content[2].text, /Batch 1/);
+    }
     return reply(`Batch ${calls}: Start -> Review -> Done.`);
   };
   const result = await readPDFDocument(mixed);
   assert.equal(result.pages, 4); assert.equal(calls, 2);
   assert.match(result.text, /Batch 1[\s\S]*Batch 2/);
+  assert.deepEqual(result.images, []);
+});
+
+test('short 1-2 page PDFs forward rendered page images when within size limits', async () => {
+  const shortPdf = new jsPDF();
+  shortPdf.text('Start -> Approve -> End', 20, 20);
+  global.fetch = async () => reply('PAGE 1:\nNODES: n1 | start | Owner | Start');
+  const result = await readPDFDocument(bytes(shortPdf));
+  assert.equal(result.pages, 1);
+  assert.equal(result.images.length, 1);
+  assert.ok(result.images[0].dataUrl.startsWith('data:image/png;base64,'));
 });
 test('rejects invalid and over-limit PDFs before vision', async () => {
   global.fetch = () => { throw Error('must not call'); };

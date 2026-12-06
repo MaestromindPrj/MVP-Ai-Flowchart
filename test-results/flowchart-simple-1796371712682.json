@@ -1,0 +1,11 @@
+{
+  "case": "simple",
+  "mode": "estimate",
+  "timestamp": "2026-12-04T08:08:32.085Z",
+  "model": "claude-sonnet-5-5",
+  "maximumOutputTokens": 4294,
+  "estimatedInputTokens": 3101,
+  "inputEstimatePlusOutputCap": 7395,
+  "validation": "Not run; no diagram generated.",
+  "durationMs": 596
+}
