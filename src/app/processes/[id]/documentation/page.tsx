@@ -513,7 +513,7 @@ export default function DocumentationPage() {
 
             <div
               ref={diagramRef}
-              className="bg-slate-50/60 p-6 rounded-xl border border-slate-200 min-h-[240px] overflow-x-auto"
+              className="bg-slate-50/60 p-4 sm:p-6 rounded-xl border border-slate-200 min-h-[240px] w-full overflow-hidden"
             >
               <SopFlowDiagram nodes={nodes} edges={edges} />
             </div>

@@ -57,18 +57,19 @@ export function getConnectedComponents(
   return components;
 }
 
-function layoutSingleComponent(
+export function layoutSingleComponent(
   nodes: ProcessNode[],
   edges: ProcessEdge[],
-  direction: "TB" | "LR"
+  direction: "TB" | "LR",
+  spacing: { nodesep?: number; ranksep?: number } = {}
 ): ProcessNode[] {
   const dagreGraph = new dagre.graphlib.Graph({ multigraph: true });
   dagreGraph.setDefaultEdgeLabel(() => ({}));
 
   dagreGraph.setGraph({
     rankdir: direction,
-    nodesep: 85,
-    ranksep: 100,
+    nodesep: spacing.nodesep ?? 85,
+    ranksep: spacing.ranksep ?? 100,
     marginx: 40,
     marginy: 40,
   });

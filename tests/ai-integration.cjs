@@ -599,6 +599,15 @@ test('side-by-side flowcharts lay out as non-overlapping components and anchor e
   const autoA = autoLaid.nodes.find(n => n.id === 'a_start');
   const autoB = autoLaid.nodes.find(n => n.id === 'b_start');
   assert.ok(autoB.position.x > autoA.position.x + 200);
+
+  // Compact single-component layout for SOP page fitting keeps separate components stackable and narrower.
+  const { layoutSingleComponent } = require('../src/lib/process/layout.ts');
+  const comps = getConnectedComponents(merged.nodes, merged.edges);
+  assert.equal(comps.length, 2);
+  const compactA = layoutSingleComponent(comps[0].nodes, comps[0].edges, 'TB', { nodesep: 48, ranksep: 76 });
+  const compactB = layoutSingleComponent(comps[1].nodes, comps[1].edges, 'TB', { nodesep: 48, ranksep: 76 });
+  assert.equal(compactA.length, 2);
+  assert.equal(compactB.length, 2);
 });
 (async () => {
   let failed = 0;
