@@ -1,9 +1,11 @@
 import { getUser, authorizeProcess } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { getAIProcessService } from "@/lib/ai/process-service";
-import { AIServiceError, parseProcessData } from "@/lib/ai/validation";
+import { AIServiceError, MAX_GRAPH_NODES, parseProcessData } from "@/lib/ai/validation";
 import { prisma } from "@/lib/db/prisma";
 import { parseImageInputs } from "@/lib/ai/image-input";
+import { isStarterStubProcess, parseSuggestedChanges } from "@/lib/ai/pipeline";
+import type { AIProcessContext } from "@/lib/ai/types";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -35,10 +37,13 @@ export async function POST(request: NextRequest) {
     const savedMessage = message + images.map(image => `\n\n[Attached image: ${image.name}]`).join("");
     let currentProcess;
     try { currentProcess = parseProcessData(body.currentProcess); }
-    catch { throw new AIServiceError("Invalid flowchart. Use at most 60 nodes with valid connections.", 400); }
+    catch { throw new AIServiceError(`Invalid flowchart. Use at most ${MAX_GRAPH_NODES} nodes with valid connections.`, 400); }
     const process = await prisma.process.findUnique({
       where: { id: processId },
-      include: { versions: { orderBy: { versionNumber: "desc" } } },
+      include: {
+        versions: { orderBy: { versionNumber: "desc" } },
+        participants: { select: { name: true, role: true }, orderBy: { createdAt: "asc" } },
+      },
     });
     if (!process) throw new AIServiceError("Process not found.", 404);
     if (["Finalized", "Approved"].includes(process.status)) throw new AIServiceError("This process is finalized and cannot be edited.", 409);
@@ -54,8 +59,27 @@ export async function POST(request: NextRequest) {
     pending.add(processId);
     pendingId = processId;
     const history = await prisma.processMessage.findMany({ where: { processId }, orderBy: { createdAt: "desc" }, take: 8 });
-    const result = await getAIProcessService().sendMessage(processId, message, currentProcess,
-      history.reverse().map((entry) => ({ role: entry.senderType === "USER" ? "user" : "assistant", content: entry.message })), images
+    const processContext: AIProcessContext = {
+      name: process.name || "",
+      description: process.description ?? null,
+      department: process.department || "Operations",
+      ownerName: process.ownerName || "Process Owner",
+      participants: Array.isArray(process.participants)
+        ? process.participants.map((participant) => ({ name: participant.name, role: participant.role }))
+        : [],
+      isStarterStub: isStarterStubProcess(currentProcess),
+    };
+    const result = await getAIProcessService().sendMessage(
+      processId,
+      message,
+      currentProcess,
+      history.reverse().map((entry) => ({
+        role: entry.senderType === "USER" ? "user" : "assistant",
+        content: entry.message,
+        suggestedChanges: parseSuggestedChanges(entry.suggestedChanges),
+      })),
+      images,
+      processContext
     );
 
     // Commit messages and the diagram together only after a valid response.

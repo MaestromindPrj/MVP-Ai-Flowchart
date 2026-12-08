@@ -1,0 +1,43 @@
+{
+  "case": "side-by-side-disambiguate",
+  "mode": "live",
+  "timestamp": "2026-12-04T08:37:04.948Z",
+  "model": "claude-sonnet-5-5",
+  "maximumOutputTokens": 4211,
+  "estimatedInputTokens": 4477,
+  "inputEstimatePlusOutputCap": 8688,
+  "httpStatus": 200,
+  "stopReason": "end_turn",
+  "inputTokens": 288,
+  "outputTokens": 240,
+  "cacheCreationTokens": 6132,
+  "cacheReadTokens": 0,
+  "totalTokens": 6660,
+  "checks": {
+    "diagramOmitted": true,
+    "suggestedChoicesProvided": true
+  },
+  "semanticIssues": [],
+  "passed": true,
+  "nodes": 0,
+  "edges": 0,
+  "durationMs": 3857,
+  "result": {
+    "responseMessage": "Your canvas already has an Order Management workflow (Order Received -> Validate Payment -> Order Shipped). Would you like me to create the employee leave request flowchart side-by-side alongside it, continue extending the existing flowchart with it, or replace the existing flowchart?",
+    "suggestedChanges": [],
+    "suggestedPrompts": [
+      "Create the new flowchart side-by-side alongside the existing one",
+      "Continue and extend the existing flowchart with this workflow",
+      "Replace the existing flowchart with the new one"
+    ],
+    "usage": {
+      "model": "claude-sonnet-5-5",
+      "requestId": "req_011ChgP5mhhu6xZpB79tRQqt",
+      "inputTokens": 6420,
+      "outputTokens": 240,
+      "cacheReadInputTokens": 0,
+      "cacheCreationInputTokens": 6132,
+      "totalTokens": 6660
+    }
+  }
+}

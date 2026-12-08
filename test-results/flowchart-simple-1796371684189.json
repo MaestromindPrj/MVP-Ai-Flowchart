@@ -1,0 +1,9 @@
+{
+  "case": "simple",
+  "mode": "estimate",
+  "timestamp": "2026-12-04T08:08:04.100Z",
+  "model": "claude-sonnet-5-5",
+  "maximumOutputTokens": 4294,
+  "error": "Cannot reach Claude. Please try again later.",
+  "durationMs": 86
+}

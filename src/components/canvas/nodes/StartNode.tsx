@@ -6,7 +6,8 @@ import { Play } from "lucide-react";
 import { ProcessNode } from "@/lib/ai/types";
 
 export const StartNode = memo(({ data, selected }: any) => {
-  const nodeData = data as ProcessNode;
+  const nodeData = data as ProcessNode & { layoutDirection?: "TB" | "LR" };
+  const isHorizontal = nodeData.layoutDirection === "LR";
 
   return (
     <div
@@ -37,7 +38,7 @@ export const StartNode = memo(({ data, selected }: any) => {
 
       <Handle
         type="source"
-        position={Position.Bottom}
+        position={isHorizontal ? Position.Right : Position.Bottom}
         className="!bg-emerald-500"
       />
     </div>

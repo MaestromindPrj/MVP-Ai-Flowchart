@@ -1,0 +1,211 @@
+{
+  "case": "side-by-side-create",
+  "mode": "live",
+  "timestamp": "2026-12-04T08:37:09.584Z",
+  "model": "claude-sonnet-5-5",
+  "maximumOutputTokens": 4071,
+  "estimatedInputTokens": 4570,
+  "inputEstimatePlusOutputCap": 8641,
+  "httpStatus": 200,
+  "stopReason": "end_turn",
+  "inputTokens": 381,
+  "outputTokens": 1067,
+  "cacheCreationTokens": 0,
+  "cacheReadTokens": 6132,
+  "totalTokens": 7580,
+  "checks": {
+    "diagramReturned": true,
+    "minimumNodes": true,
+    "requiredTypes": true,
+    "semanticValid": true,
+    "requiredBranchLabels": true,
+    "preservedNodeIds": true,
+    "componentCount": true
+  },
+  "semanticIssues": [],
+  "passed": true,
+  "nodes": 10,
+  "edges": 8,
+  "durationMs": 7081,
+  "result": {
+    "responseMessage": "Added the employee leave request flowchart side-by-side with the existing Order Management workflow, which is untouched. The Manager Decision branches are labeled Approved and Rejected, and each outcome notifies the employee and then ends.",
+    "processUpdate": {
+      "nodes": [
+        {
+          "id": "n_start",
+          "type": "start",
+          "label": "Order Received",
+          "role": "Sales",
+          "position": {
+            "x": 100,
+            "y": 50
+          }
+        },
+        {
+          "id": "n_review",
+          "type": "task",
+          "label": "Validate Payment",
+          "role": "Finance",
+          "position": {
+            "x": 100,
+            "y": 180
+          }
+        },
+        {
+          "id": "n_end",
+          "type": "end",
+          "label": "Order Shipped",
+          "role": "Warehouse",
+          "position": {
+            "x": 100,
+            "y": 310
+          }
+        },
+        {
+          "id": "n_b_start",
+          "type": "start",
+          "label": "Leave Request Initiated",
+          "role": "Employee",
+          "required": true,
+          "position": {
+            "x": 673,
+            "y": 50
+          }
+        },
+        {
+          "id": "n_b_submit",
+          "type": "task",
+          "label": "Submit Leave Request",
+          "role": "Employee",
+          "description": "Employee submits a leave request",
+          "required": true,
+          "position": {
+            "x": 653,
+            "y": 242
+          }
+        },
+        {
+          "id": "d_b_mgr",
+          "type": "decision",
+          "label": "Manager Decision",
+          "role": "Manager",
+          "description": "Manager reviews the leave request",
+          "condition": "Leave request approved by Manager?",
+          "required": true,
+          "position": {
+            "x": 663,
+            "y": 484
+          }
+        },
+        {
+          "id": "n_b_notify_ok",
+          "type": "task",
+          "label": "Notify Employee Approval",
+          "role": "Manager",
+          "description": "Notify the employee that the leave request was approved",
+          "required": true,
+          "position": {
+            "x": 480,
+            "y": 752
+          }
+        },
+        {
+          "id": "n_b_notify_rej",
+          "type": "task",
+          "label": "Notify Employee Rejection",
+          "role": "Manager",
+          "description": "Notify the employee that the leave request was rejected",
+          "required": true,
+          "position": {
+            "x": 825,
+            "y": 752
+          }
+        },
+        {
+          "id": "n_b_end_ok",
+          "type": "end",
+          "label": "Leave Approved",
+          "required": true,
+          "position": {
+            "x": 500,
+            "y": 994
+          }
+        },
+        {
+          "id": "n_b_end_rej",
+          "type": "end",
+          "label": "Leave Rejected",
+          "required": true,
+          "position": {
+            "x": 845,
+            "y": 994
+          }
+        }
+      ],
+      "edges": [
+        {
+          "id": "e_1",
+          "source": "n_start",
+          "target": "n_review"
+        },
+        {
+          "id": "e_2",
+          "source": "n_review",
+          "target": "n_end"
+        },
+        {
+          "id": "e_b_start_submit",
+          "source": "n_b_start",
+          "target": "n_b_submit"
+        },
+        {
+          "id": "e_b_submit_mgr",
+          "source": "n_b_submit",
+          "target": "d_b_mgr"
+        },
+        {
+          "id": "e_b_mgr_ok",
+          "source": "d_b_mgr",
+          "target": "n_b_notify_ok",
+          "label": "Approved"
+        },
+        {
+          "id": "e_b_mgr_rej",
+          "source": "d_b_mgr",
+          "target": "n_b_notify_rej",
+          "label": "Rejected"
+        },
+        {
+          "id": "e_b_ok_end",
+          "source": "n_b_notify_ok",
+          "target": "n_b_end_ok"
+        },
+        {
+          "id": "e_b_rej_end",
+          "source": "n_b_notify_rej",
+          "target": "n_b_end_rej"
+        }
+      ]
+    },
+    "suggestedChanges": [
+      "Added side-by-side leave request flowchart",
+      "Added Approved and Rejected branches from Manager Decision",
+      "Added separate notification and end steps for each outcome"
+    ],
+    "suggestedPrompts": [
+      "Add SLA to Manager Decision",
+      "Add a rework loop for incomplete leave requests",
+      "Add HR notification after approval",
+      "Add leave balance check before manager review"
+    ],
+    "usage": {
+      "model": "claude-sonnet-5-5",
+      "requestId": "req_011ChgP66fEriJBeWRkJ6JHw",
+      "inputTokens": 6513,
+      "outputTokens": 1067,
+      "cacheReadInputTokens": 6132,
+      "cacheCreationInputTokens": 0,
+      "totalTokens": 7580
+    }
+  }
+}
