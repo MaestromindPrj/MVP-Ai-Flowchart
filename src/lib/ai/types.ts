@@ -76,6 +76,14 @@ export interface AIProcessParticipant {
   role: string;
 }
 
+export interface ExistingWorkflowSummary {
+  flowchartNumber: number;
+  title: string;
+  nodeCount: number;
+  edgeCount: number;
+  nodeIds: string[];
+}
+
 export interface AIProcessContext {
   name: string;
   description?: string | null;
@@ -83,6 +91,8 @@ export interface AIProcessContext {
   ownerName: string;
   participants: AIProcessParticipant[];
   isStarterStub?: boolean;
+  existingWorkflows?: ExistingWorkflowSummary[];
+  nextWorkflowPrefix?: string;
 }
 
 export interface GraphNodePatch {

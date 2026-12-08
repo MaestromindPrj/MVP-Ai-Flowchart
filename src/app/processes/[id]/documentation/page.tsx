@@ -20,6 +20,55 @@ import { formatDate } from "@/lib/utils";
 import { ProcessNode, ProcessEdge } from "@/lib/ai/types";
 import { useToast } from "@/components/ui/Toast";
 import { SopFlowDiagram } from "@/components/process/SopFlowDiagram";
+import { getConnectedComponents } from "@/lib/process/layout";
+
+function StepProcedureTable({ stepNodes }: { stepNodes: ProcessNode[] }) {
+  return (
+    <div className="border border-slate-200 rounded-xl overflow-hidden shadow-subtle">
+      <table className="w-full text-left text-xs">
+        <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
+          <tr>
+            <th className="py-2.5 px-4 w-12 text-center">#</th>
+            <th className="py-2.5 px-4">Step Name</th>
+            <th className="py-2.5 px-4">Type</th>
+            <th className="py-2.5 px-4">Owner / Role</th>
+            <th className="py-2.5 px-4">SLA</th>
+            <th className="py-2.5 px-4">Operational Details</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100 bg-white">
+          {stepNodes.map((node, i) => (
+            <tr key={node.id} data-pdf-block="step-row" className="hover:bg-slate-50/70 print:break-inside-avoid">
+              <td className="py-2.5 px-4 text-center font-mono font-bold text-slate-400">
+                {i + 1}
+              </td>
+              <td className="py-2.5 px-4 font-bold text-slate-900">
+                {node.label}
+              </td>
+              <td className="py-2.5 px-4">
+                <SvgBadge
+                  text={node.type.toUpperCase()}
+                  variant={node.type as any}
+                  height={18}
+                  fontSize={9}
+                />
+              </td>
+              <td className="py-2.5 px-4 text-slate-700 font-medium">
+                {node.role || "—"}
+              </td>
+              <td className="py-2.5 px-4 font-mono text-slate-500">
+                {node.sla || "—"}
+              </td>
+              <td className="py-2.5 px-4 text-slate-600 leading-relaxed">
+                {node.description || (node.condition ? `Condition: ${node.condition}` : "Standard execution.")}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
 
 function SvgBadge({
   text,
@@ -110,6 +159,7 @@ function SvgBadge({
 
   return (
     <svg
+      xmlns="http://www.w3.org/2000/svg"
       width={calculatedWidth}
       height={height}
       viewBox={`0 0 ${calculatedWidth} ${height}`}
@@ -129,8 +179,7 @@ function SvgBadge({
       />
       <text
         x="50%"
-        y="50%"
-        dominantBaseline="central"
+        y={Math.round(height / 2 + fontSize * 0.36)}
         textAnchor="middle"
         fill={color}
         fontSize={fontSize}
@@ -138,7 +187,7 @@ function SvgBadge({
         fontFamily={
           isMono
             ? 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace'
-            : '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif'
+            : '"Segoe UI", Arial, Helvetica, sans-serif'
         }
         letterSpacing={isMono ? "0" : "0.04em"}
       >
@@ -206,12 +255,30 @@ export default function DocumentationPage() {
     if (!documentRef.current) return;
     setIsExportingPdf(true);
     try {
-      const canvas = await html2canvas(documentRef.current, {
+      const container = documentRef.current;
+      const docRect = container.getBoundingClientRect();
+      const rawBlocks = Array.from(container.querySelectorAll<HTMLElement>("[data-pdf-block]"))
+        .map((el) => {
+          const rect = el.getBoundingClientRect();
+          return {
+            top: rect.top - docRect.top,
+            bottom: rect.bottom - docRect.top,
+          };
+        })
+        .filter((b) => b.bottom > b.top);
+
+      const canvas = await html2canvas(container, {
         scale: 2,
         useCORS: true,
         backgroundColor: "#ffffff",
         logging: false,
       });
+
+      const scaleFactor = canvas.width / Math.max(1, docRect.width);
+      const blockBounds = rawBlocks.map((b) => ({
+        topPx: Math.max(0, Math.floor(b.top * scaleFactor)),
+        bottomPx: Math.min(canvas.height, Math.ceil(b.bottom * scaleFactor)),
+      }));
 
       const pdf = new jsPDF("p", "mm", "a4");
       const pdfWidth = pdf.internal.pageSize.getWidth();
@@ -235,7 +302,7 @@ export default function DocumentationPage() {
           "FAST"
         );
       } else {
-        const pageCanvasHeight = (canvas.width * maxContentHeight) / contentWidth;
+        const pageCanvasHeight = Math.floor((canvas.width * maxContentHeight) / contentWidth);
         let sourceY = 0;
         let pageNum = 0;
 
@@ -244,13 +311,31 @@ export default function DocumentationPage() {
             pdf.addPage();
           }
 
-          const sliceHeight = Math.min(pageCanvasHeight, canvas.height - sourceY);
+          let cutEnd = Math.min(canvas.height, sourceY + pageCanvasHeight);
+          if (cutEnd < canvas.height) {
+            const straddling = blockBounds
+              .filter(
+                (b) =>
+                  b.topPx < cutEnd &&
+                  b.bottomPx > cutEnd &&
+                  b.topPx > sourceY + 48 &&
+                  b.bottomPx - b.topPx <= pageCanvasHeight * 0.96
+              )
+              .sort((a, b) => a.topPx - b.topPx);
+            if (straddling.length > 0) {
+              cutEnd = straddling[0].topPx;
+            }
+          }
+
+          const sliceHeight = Math.max(1, cutEnd - sourceY);
           const sliceCanvas = document.createElement("canvas");
           sliceCanvas.width = canvas.width;
           sliceCanvas.height = sliceHeight;
           const sliceCtx = sliceCanvas.getContext("2d");
 
           if (sliceCtx) {
+            sliceCtx.fillStyle = "#ffffff";
+            sliceCtx.fillRect(0, 0, sliceCanvas.width, sliceCanvas.height);
             sliceCtx.drawImage(
               canvas,
               0,
@@ -276,7 +361,7 @@ export default function DocumentationPage() {
             );
           }
 
-          sourceY += pageCanvasHeight;
+          sourceY = cutEnd;
           pageNum++;
         }
       }
@@ -327,6 +412,7 @@ export default function DocumentationPage() {
 
   const nodes: ProcessNode[] = process.processData?.nodes || [];
   const edges: ProcessEdge[] = process.processData?.edges || [];
+  const workflowComponents = getConnectedComponents(nodes, edges);
   const participants = process.participants || [];
   const isFinalized = process.status === "Finalized" || process.status === "Approved";
 
@@ -408,7 +494,7 @@ export default function DocumentationPage() {
           ref={documentRef}
           className="bg-white rounded-xl border border-slate-200 shadow-card p-4 sm:p-10 space-y-8 text-slate-900"
         >
-          <div className="border-b border-slate-200 pb-8 flex flex-col md:flex-row md:items-start justify-between gap-6">
+          <div data-pdf-block="header" className="border-b border-slate-200 pb-8 flex flex-col md:flex-row md:items-start justify-between gap-6 print:break-inside-avoid">
             <div className="space-y-2.5 max-w-xl">
               <div>
                 <SvgBadge
@@ -471,7 +557,7 @@ export default function DocumentationPage() {
             </div>
           </div>
 
-          <div>
+          <div data-pdf-block="participants" className="print:break-inside-avoid">
             <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500 mb-3 flex items-center gap-1.5">
               <Users className="w-3.5 h-3.5 text-slate-500" />
               <span>Participants & Governance Roles</span>
@@ -529,49 +615,31 @@ export default function DocumentationPage() {
               </span>
             </div>
 
-            <div className="border border-slate-200 rounded-xl overflow-hidden shadow-subtle">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  <tr>
-                    <th className="py-2.5 px-4 w-12 text-center">#</th>
-                    <th className="py-2.5 px-4">Step Name</th>
-                    <th className="py-2.5 px-4">Type</th>
-                    <th className="py-2.5 px-4">Owner / Role</th>
-                    <th className="py-2.5 px-4">SLA</th>
-                    <th className="py-2.5 px-4">Operational Details</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 bg-white">
-                  {nodes.map((node, i) => (
-                    <tr key={node.id} className="hover:bg-slate-50/70">
-                      <td className="py-2.5 px-4 text-center font-mono font-bold text-slate-400">
-                        {i + 1}
-                      </td>
-                      <td className="py-2.5 px-4 font-bold text-slate-900">
-                        {node.label}
-                      </td>
-                      <td className="py-2.5 px-4">
-                        <SvgBadge
-                          text={node.type.toUpperCase()}
-                          variant={node.type as any}
-                          height={18}
-                          fontSize={9}
-                        />
-                      </td>
-                      <td className="py-2.5 px-4 text-slate-700 font-medium">
-                        {node.role || "—"}
-                      </td>
-                      <td className="py-2.5 px-4 font-mono text-slate-500">
-                        {node.sla || "—"}
-                      </td>
-                      <td className="py-2.5 px-4 text-slate-600 leading-relaxed">
-                        {node.description || (node.condition ? `Condition: ${node.condition}` : "Standard execution.")}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            {workflowComponents.length > 1 ? (
+              <div className="space-y-6">
+                {workflowComponents.map((comp, compIdx) => {
+                  const startNode = comp.nodes.find((n) => n.type === "start");
+                  const title = startNode?.label
+                    ? `Flowchart ${compIdx + 1}: ${startNode.label}`
+                    : `Flowchart ${compIdx + 1}`;
+                  return (
+                    <div key={compIdx} className="space-y-2.5">
+                      <div data-pdf-block="table-header" className="flex flex-wrap items-center justify-between gap-2 px-1">
+                        <h4 className="text-xs font-bold text-slate-800 break-words">
+                          {title}
+                        </h4>
+                        <span className="text-[11px] font-medium text-slate-500 shrink-0 ml-2">
+                          {comp.nodes.length} Steps • {comp.edges.length} Transitions
+                        </span>
+                      </div>
+                      <StepProcedureTable stepNodes={comp.nodes} />
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <StepProcedureTable stepNodes={nodes} />
+            )}
           </div>
 
           <div className="pt-6 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-2 text-[11px] text-slate-400">

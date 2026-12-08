@@ -277,17 +277,24 @@ export function ProcessChat({
                         Choose Action
                       </div>
                       <div className="flex flex-col gap-1.5">
-                        {msg.suggestedPrompts!.map((choice, idx) => (
-                          <button
-                            key={idx}
-                            type="button"
-                            onClick={() => handleSendMessage(choice)}
-                            disabled={isLoading || inputBusy || imageBusy}
-                            className="w-full text-left text-[11px] font-medium px-2.5 py-1.5 rounded-md bg-white hover:bg-blue-50 border border-blue-200 hover:border-blue-400 text-blue-800 transition-colors disabled:opacity-40"
-                          >
-                            {choice}
-                          </button>
-                        ))}
+                        {msg.suggestedPrompts!.map((choice, idx) => {
+                          const isReplaceAll = /^replace all\b/i.test(choice.trim());
+                          return (
+                            <button
+                              key={idx}
+                              type="button"
+                              onClick={() => handleSendMessage(choice)}
+                              disabled={isLoading || inputBusy || imageBusy}
+                              className={`w-full text-left text-[11px] font-medium px-2.5 py-1.5 rounded-md bg-white border transition-colors disabled:opacity-40 ${
+                                isReplaceAll
+                                  ? "border-rose-200 hover:border-rose-400 hover:bg-rose-50 text-rose-800"
+                                  : "border-blue-200 hover:border-blue-400 hover:bg-blue-50 text-blue-800"
+                              }`}
+                            >
+                              {choice}
+                            </button>
+                          );
+                        })}
                       </div>
                     </div>
                   )}

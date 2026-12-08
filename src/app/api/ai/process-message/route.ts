@@ -1,7 +1,7 @@
 import { getUser, authorizeProcess } from "@/lib/auth";
 import { NextRequest, NextResponse } from "next/server";
 import { getAIProcessService } from "@/lib/ai/process-service";
-import { AIServiceError, parseProcessData } from "@/lib/ai/validation";
+import { AIServiceError, MAX_GRAPH_NODES, parseProcessData } from "@/lib/ai/validation";
 import { prisma } from "@/lib/db/prisma";
 import { parseImageInputs } from "@/lib/ai/image-input";
 import { isStarterStubProcess, parseSuggestedChanges } from "@/lib/ai/pipeline";
@@ -37,7 +37,7 @@ export async function POST(request: NextRequest) {
     const savedMessage = message + images.map(image => `\n\n[Attached image: ${image.name}]`).join("");
     let currentProcess;
     try { currentProcess = parseProcessData(body.currentProcess); }
-    catch { throw new AIServiceError("Invalid flowchart. Use at most 60 nodes with valid connections.", 400); }
+    catch { throw new AIServiceError(`Invalid flowchart. Use at most ${MAX_GRAPH_NODES} nodes with valid connections.`, 400); }
     const process = await prisma.process.findUnique({
       where: { id: processId },
       include: {

@@ -30,7 +30,8 @@ export class AnthropicAIProcessService implements AIProcessService {
       currentProcess,
       "Claude",
       "Unable to arrange the generated flowchart. Your saved diagram has not changed.",
-      "Claude returned an invalid flowchart. Your saved diagram has not changed. Please rephrase the request."
+      "Claude returned an invalid flowchart. Your saved diagram has not changed. Please rephrase the request.",
+      { userMessage: message, history, isStarterStub: context?.isStarterStub, hasImages: images.length > 0 }
     );
   }
 }

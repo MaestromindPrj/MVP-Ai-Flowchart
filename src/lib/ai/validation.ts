@@ -1,5 +1,8 @@
 import { AIProcessResponse, ProcessData, ProcessNode, ProcessEdge } from "./types";
 
+export const MAX_GRAPH_NODES = 120;
+export const MAX_GRAPH_EDGES = 240;
+
 export class AIServiceError extends Error {
   constructor(message: string, public readonly status = 502, public readonly retryAfter?: number) {
     super(message);
@@ -30,10 +33,10 @@ function optionalStrings(value: Record<string, unknown>, keys: string[], skipEmp
   return result;
 }
 
-export function parseProcessData(value: unknown, generated = false): ProcessData {
+export function parseProcessData(value: unknown, generated = false, allowEmpty = false): ProcessData {
   const data = object(value);
-  if (!Array.isArray(data.nodes) || !Array.isArray(data.edges) || data.nodes.length > 60 || data.edges.length > 120) {
-    throw new Error("A flowchart must contain at most 60 nodes and 120 connections");
+  if (!Array.isArray(data.nodes) || !Array.isArray(data.edges) || data.nodes.length > MAX_GRAPH_NODES || data.edges.length > MAX_GRAPH_EDGES) {
+    throw new Error(`A flowchart must contain at most ${MAX_GRAPH_NODES} nodes and ${MAX_GRAPH_EDGES} connections`);
   }
   const ids = new Set<string>();
   const nodes: ProcessNode[] = data.nodes.map((raw) => {
@@ -74,7 +77,7 @@ export function parseProcessData(value: unknown, generated = false): ProcessData
     seenEdgeSignatures.add(sig);
     return true;
   });
-  if (generated && nodes.length === 0) throw new Error("AI returned an empty flowchart");
+  if (generated && !allowEmpty && nodes.length === 0) throw new Error("AI returned an empty flowchart");
   return { nodes, edges: uniqueEdges };
 }
 
@@ -264,13 +267,13 @@ function applyOptionalPatchFields(
  * Applies incremental AI patch operations deterministically onto an existing flowchart,
  * guaranteeing untouched IDs and metadata remain intact.
  */
-export function applyGraphOps(currentProcess: ProcessData, rawOps: unknown): ProcessData {
+export function applyGraphOps(currentProcess: ProcessData, rawOps: unknown, allowEmpty = false): ProcessData {
   if (!currentProcess || currentProcess.nodes.length === 0) {
     throw new Error("Cannot apply graphOps to an empty flowchart; return a full processUpdate instead.");
   }
   const ops = object(rawOps);
-  const removeNodeIds = optionalStringArray(ops.removeNodeIds, 60);
-  const removeEdgeIds = optionalStringArray(ops.removeEdgeIds, 120);
+  const removeNodeIds = optionalStringArray(ops.removeNodeIds, MAX_GRAPH_NODES);
+  const removeEdgeIds = optionalStringArray(ops.removeEdgeIds, MAX_GRAPH_EDGES);
 
   const nodeMap = new Map<string, ProcessNode>(
     currentProcess.nodes.map((node) => [node.id, { ...node, position: { ...node.position } }])
@@ -304,7 +307,7 @@ export function applyGraphOps(currentProcess: ProcessData, rawOps: unknown): Pro
   }
 
   if (ops.updateNodes !== undefined && ops.updateNodes !== null) {
-    if (!Array.isArray(ops.updateNodes) || ops.updateNodes.length > 60) throw new Error("Invalid updateNodes list");
+    if (!Array.isArray(ops.updateNodes) || ops.updateNodes.length > MAX_GRAPH_NODES) throw new Error("Invalid updateNodes list");
     for (const rawPatch of ops.updateNodes) {
       const patch = object(rawPatch);
       const id = string(patch.id, 160).trim();
@@ -331,7 +334,7 @@ export function applyGraphOps(currentProcess: ProcessData, rawOps: unknown): Pro
   }
 
   if (ops.addNodes !== undefined && ops.addNodes !== null) {
-    if (!Array.isArray(ops.addNodes) || ops.addNodes.length > 60) throw new Error("Invalid addNodes list");
+    if (!Array.isArray(ops.addNodes) || ops.addNodes.length > MAX_GRAPH_NODES) throw new Error("Invalid addNodes list");
     for (const rawNode of ops.addNodes) {
       const node = object(rawNode);
       const id = string(node.id, 160).trim();
@@ -352,7 +355,7 @@ export function applyGraphOps(currentProcess: ProcessData, rawOps: unknown): Pro
   }
 
   if (ops.upsertNodes !== undefined && ops.upsertNodes !== null) {
-    if (!Array.isArray(ops.upsertNodes) || ops.upsertNodes.length > 60) throw new Error("Invalid upsertNodes list");
+    if (!Array.isArray(ops.upsertNodes) || ops.upsertNodes.length > MAX_GRAPH_NODES) throw new Error("Invalid upsertNodes list");
     for (const rawNode of ops.upsertNodes) {
       const node = object(rawNode);
       const id = string(node.id, 160).trim();
@@ -373,7 +376,7 @@ export function applyGraphOps(currentProcess: ProcessData, rawOps: unknown): Pro
   }
 
   if (ops.updateEdges !== undefined && ops.updateEdges !== null) {
-    if (!Array.isArray(ops.updateEdges) || ops.updateEdges.length > 120) throw new Error("Invalid updateEdges list");
+    if (!Array.isArray(ops.updateEdges) || ops.updateEdges.length > MAX_GRAPH_EDGES) throw new Error("Invalid updateEdges list");
     for (const rawPatch of ops.updateEdges) {
       const patch = object(rawPatch);
       const id = string(patch.id, 160).trim();
@@ -388,7 +391,7 @@ export function applyGraphOps(currentProcess: ProcessData, rawOps: unknown): Pro
   }
 
   if (ops.addEdges !== undefined && ops.addEdges !== null) {
-    if (!Array.isArray(ops.addEdges) || ops.addEdges.length > 120) throw new Error("Invalid addEdges list");
+    if (!Array.isArray(ops.addEdges) || ops.addEdges.length > MAX_GRAPH_EDGES) throw new Error("Invalid addEdges list");
     for (const rawEdge of ops.addEdges) {
       const edge = object(rawEdge);
       const id = string(edge.id, 160).trim();
@@ -403,7 +406,7 @@ export function applyGraphOps(currentProcess: ProcessData, rawOps: unknown): Pro
   }
 
   if (ops.upsertEdges !== undefined && ops.upsertEdges !== null) {
-    if (!Array.isArray(ops.upsertEdges) || ops.upsertEdges.length > 120) throw new Error("Invalid upsertEdges list");
+    if (!Array.isArray(ops.upsertEdges) || ops.upsertEdges.length > MAX_GRAPH_EDGES) throw new Error("Invalid upsertEdges list");
     for (const rawEdge of ops.upsertEdges) {
       const edge = object(rawEdge);
       const id = string(edge.id, 160).trim();
@@ -421,14 +424,16 @@ export function applyGraphOps(currentProcess: ProcessData, rawOps: unknown): Pro
       nodes: Array.from(nodeMap.values()),
       edges: Array.from(edgeMap.values()),
     },
-    true
+    true,
+    allowEmpty
   );
 }
 
 export function parseAIResponse(
   value: unknown,
   validateSemantics = false,
-  currentProcess?: ProcessData
+  currentProcess?: ProcessData,
+  allowEmpty = false
 ): AIProcessResponse {
   const data = object(value);
   const result: AIProcessResponse = { responseMessage: string(data.responseMessage, 6000) };
@@ -436,7 +441,7 @@ export function parseAIResponse(
     throw new Error("Provide either processUpdate or graphOps, not both.");
   }
   if (data.processUpdate != null) {
-    const graph = parseProcessData(data.processUpdate, true);
+    const graph = parseProcessData(data.processUpdate, true, allowEmpty);
     if (validateSemantics) {
       const semanticIssues = validateFlowchartSemantics(graph);
       if (semanticIssues.length > 0) throw new SemanticValidationError(semanticIssues);
@@ -446,7 +451,7 @@ export function parseAIResponse(
     if (!currentProcess) {
       throw new Error("Cannot apply graphOps without currentProcess.");
     }
-    const merged = applyGraphOps(currentProcess, data.graphOps);
+    const merged = applyGraphOps(currentProcess, data.graphOps, allowEmpty);
     if (validateSemantics) {
       const opsObj = object(data.graphOps);
       const touchedIds = new Set<string>();
