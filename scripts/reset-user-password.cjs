@@ -1,4 +1,3 @@
-// Administrator-only command. Never expose this script through a public API.
 const { loadEnvConfig } = require('@next/env');
 const { PrismaClient } = require('@prisma/client');
 const { randomBytes, scrypt } = require('node:crypto');
@@ -6,7 +5,7 @@ const { promisify } = require('node:util');
 const { createInterface } = require('node:readline');
 const { Writable } = require('node:stream');
 
-class InputError extends Error {}
+class InputError extends Error { }
 
 function promptPassword(label) {
   if (!process.stdin.isTTY || !process.stdout.isTTY) {
@@ -14,10 +13,12 @@ function promptPassword(label) {
   }
   return new Promise((resolve, reject) => {
     let muted = false;
-    const output = new Writable({ write(chunk, encoding, callback) {
-      if (!muted) process.stdout.write(chunk, encoding);
-      callback();
-    } });
+    const output = new Writable({
+      write(chunk, encoding, callback) {
+        if (!muted) process.stdout.write(chunk, encoding);
+        callback();
+      }
+    });
     const rl = createInterface({ input: process.stdin, output, terminal: true });
     let answered = false;
     rl.on('close', () => {
